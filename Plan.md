@@ -29,15 +29,18 @@ The program will print any findings or errors throughout each step.
 	- Use CreateFileW passing the GENERIC_READ, FILE_SHARE_READ and OPEN_EXISTING flags with it.
 		- If it returned a HANDLE, then it succeeded and we can continue
 		- If it returned INVALID_HANDLE_VALUE, then it didn't succeed and we have to print an error message and exit
-3) Maping the File to Memory:
+3) Get File Size:
+	- Use GetFileSizeEx to retrieve the file size for later
+	- Print the file size on success and error on failure
+4) Maping the File to Memory:
 	A. Create a file mapping object using CreateFileMappingW. This function creates a kernel object representing the mapped region.
 		- If it returns a HANDLE, then it succeeded and we can continue
 		- If it returned NULL, then it failed and we have to print an error message and exit
 	B. Map a view into memory using MapViewOfFile. This function takes the map object HANDLE and maps a view of the file directly into the program's virtual address space.
-		- If it returns an LPVOID pointer, then it succeeded and we can continue! And this pointer is the base address that we'll use later
-		- If it returns NULL, then it failed and we have to print an error message and exitt
-4) DOS Header:
-	- Define a pointer variable of type BYTE and assign the base address to it.
+		- If it returns an LPVOID pointer, then it succeeded and we can continue!
+		- If it returns NULL, then it failed and we have to print an error message and exit
+		- Convert the LPVOID pointer to a BYTE* one, and this will be the base pointer that we'll use later
+5) DOS Header:
 	- Define a pointer variable of type IMAGE_DOS_HEADER and assign the BYTE base address to it
 	- Validate the signature of the DOS Header by checking if its e_magic variable is equal to the IMAGE_DOS_SIGNATURE macro.
 		- If it is equal, then move to the next step
@@ -47,18 +50,18 @@ The program will print any findings or errors throughout each step.
 		- e_lfanew % 4 != 0
 		- e_lfanew + sizeof(IMAGE_NT_HEADERS32) > UINT32_MAX
 		- e_lfanew + sizeof(IMAGE_NT_HEADERS32) > File Size
-5) NT Headers:
+6) NT Headers:
 	- Define a pointer variable of type IMAGE_NT_HEADERS32 and assign it to (base pointer + e_lfanew).
 	- Validate NT's signature by comapring it to 0x4550.
 		- Continue if it matches.
 		- Print an error and exit if doesn't.
-6) COFF (File Header):
+7) COFF (File Header):
 	- Print key data such as:
 		- Machine
 		- Number Of Sections
-		- Time Dae Stamp
+		- Time Date Stamp
 		- Characteristics
-7) Optional Header:
+8) Optional Header:
 	- Determine if the file is a PE32 or PE32+ and print it
 	- Based on the state of the file:
 		- print key data such as:
@@ -69,7 +72,7 @@ The program will print any findings or errors throughout each step.
 			- Subsystem
 			- Size of Image
 			- Size of Headers
-8) Section Header:
+9) Section Header:
 	- Define a pointer variable of type IMAGE_SECTION_HEADER and give it a value of IMAGE_FIRST_SECTION(NT Headers Pointer)
 	- Loop through the sections and for each print key data such as:
 		- Name
@@ -78,7 +81,7 @@ The program will print any findings or errors throughout each step.
 		- Size of Raw Data
 		- Pointer to Raw Data
 		- Characteristics
-9) Data Directory:
+10) Data Directory:
 		- Check if Optional Header's NumberofRvaAndSizes is big enough by checking if:
 			- NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_EXPORT. If it is, then the export directory exists
 			- NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_IMPORT. If it is, then the import directory exists
@@ -87,7 +90,7 @@ The program will print any findings or errors throughout each step.
 		- Each variable will have 2 data that we need later:
 			- Virtual Address (RVA of the directory)
 			- Size (Size of the directory in bytes)
-10) Convert RVA to File Offset:
+11) Convert RVA to File Offset:
 	- we'll encounter a lot of RVAs while working with EAT and IAT.
 	- RVA is a Relative Virtual Address, to access the data, we need the real address. Since we're working with files instead of running processes, the real address is called "File Offset".
 	- File Offset = (RVA - Section's Virtual Address) + Section's Pointer to Raw Data
@@ -95,7 +98,7 @@ The program will print any findings or errors throughout each step.
 		- Receive the:
 			- RVA
 			- File Size
-			- Option Header's Size of Headers
+			- Optional Header's Size of Headers
 			- Sections (the pointer variable we've created at step 8 that the First Section as its value)
 			- File Header's Number of Sections
 			- file Offset (out)
@@ -115,7 +118,7 @@ The program will print any findings or errors throughout each step.
 								- checking if offset < (Section's Pointer to Raw Data + Section's Size of Raw Data). If it's not, return false
 							- If they match, assign the offset to the file offset variable, and return true
 		- If the loop ended with no section chosen then return false.
-11) EAT:
+12) EAT:
 	- Take the Export Directory Entry and check its variables (Virtual Address and Size):
 		- If all of the variables are 0, then the program doesn't have an Export Directory and we can skip the EAT part
 		- If either of the variables are 0, then we have a malformed Export Directory and we can skip the EAT part
@@ -147,7 +150,7 @@ The program will print any findings or errors throughout each step.
 			- Public Ordinal is the function's ordinal
 			- EAT's RVA is still EAT[i]
 		- Print the data: Function Name (if available), ordinal, and function's address
-12) IAT:
+13) IAT:
 	- Check the Import Directory Entry and check its variables:
 		- If both are 0, then we don't have an Import Directory and we can skip the analysis
 		- If 1 of them are 0, then the Import Directory is malformed and we can skip the analysis
@@ -188,3 +191,76 @@ The program will print any findings or errors throughout each step.
 		- `-----------------`
 			- Function       IAT File Offset
 			- CreateFileW    0x1200
+
+## File-Structure Plan:
+### main:
+- Call ValidateArguments and check the result
+- Call CreateFileW to get a HANDLE on the file, validate the result
+- Call GetFileSizeEx to get the size of the file, validate the result
+- Call CreateFileMappingW to get a HANDLE of File Map, validate the result
+- Call MapViewOfFile to get LPVOID of the map view, validate the result
+- Convert the LPVOID of Map View to BYTE*
+- Call DosHeaderParser to get the DOS Header's Ptr, validate the result
+- Call NtHeaderParser to get the NT Header's Ptr, validate the result
+- Call FileHeaderParser
+- Call GetFileState to determine the file state, validate the result
+- Call OptionalHeaderParser
+- Call SectionHeaderParser to get the Section Header's Ptr, validate the result
+- Call IsExportDirectoryPresent and validate the result
+- Call IsImportDirectoryPresent and validate the result
+- Create the exportDirectoryEntry field
+- Create the importDirectoryEntry field
+- Call EatParser and validate the result
+- Call IatParser and validate the result
+- Exit
+
+### utilities.hpp:
+- bool ValidateArguments(int argc, int neededArgAmount)
+	- check if we have the correct amount of arguments
+	- return true if the amount is correct and false otherwise
+- int GetFileState(PIMAGE_NT_HEADERS32 ntHeaderPtr)
+	- Using the magic field in the Optional Header:
+		- 0 if PE32
+		- 1 if PE32+
+		- -1 if other
+- bool IsExportDirectoryPresent(PIMAGE_NT_HEADERS32 ntHeaderPtr)
+	- Check if Optional Header's NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_EXPORT
+	- return true if yes, false otherwise
+- bool IsImportDirectoryPresent(PIMAGE_NT_HEADERS32 ntHeaderPtr)
+	- Check if Optional Header's NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_IMPORT
+	- return true if yes, false otherwise
+- bool RvaToFileOffset(DWORD Rva, LARGE_INTEGER fileSize, DWORD sizeOfHeaders, PIMAGE_SECTION_HEADER sectionHeaderPtr, WORD numberOfSections, DWORD fileOffset)
+	- See Implementation Plan Step 11
+
+### pe_parser.cpp:
+- PIMAGE_DOS_HEADER DosHeaderParser(BYTE* basePointer, LARGE_INTIGER fileSize)
+	- creates the DOS Header's Ptr
+	- Checks the magic
+	- Checks the e_lfanew
+	- Print any data/errors
+	- returns the DOS Header's Ptr on success, and NULL otherwise
+- PIMAGE_NT_HEADERS32 NtHeaderParser(BYTE* basePointer, PIMAGE_DOS_HEADER dosHeaderPtr)
+	- Creates the NT Header's Ptr
+	- Check the signature
+	- Print any data/errors
+	- Returns the NT Header's Ptr on success, and NULL otherwise
+- void FileHeaderParser(PIMAGE_NT_HEADERS32 ntHeaderPtr)
+	- Print key data
+- template \<typename NtHeaderT\>
+	- void OptionalHeaderParser(NtHeaderT ntHeaderPtr)
+		- Validate if the type is correct using static_assert
+		- print key data/errors
+- PIMAGE_SECTION_HEADER SectionHeaderParser(PIMAGE_NT_HEADER32 ntHeaderPtr)
+	- Create the Section Header's Ptr
+	- Loop through the sections and print key data
+	- return the Section Header's Ptr on success or NULL if there was any errors
+- bool EatParser(IMAGE_DATA_DIRECTORY exportDirectory)
+	- See Implementation Plan Step 12
+- bool IatParser(IMAGE_DATA_DIRECTORY importDirectory)
+	- See Implementation Plan Step 13
+
+### Helper Functions in pe_parser.cpp (in an empty namespace to keep them private):
+- Function to convert the File Header's Time Date Stamp
+- Function to convert the File Header's Characteristics
+- Function to convert the Optional Header's Subsystem
+- Function to convert the Section's Characteristics
