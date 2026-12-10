@@ -12,7 +12,10 @@ endif()
 project ("PE-Explorer")
 
 # Add source to this project's executable.
-add_executable (PE-Explorer  "src/main.cpp")
+add_executable (PE-Explorer  "src/main.cpp" "src/utilities.cpp" "src/pe_parser.cpp")
+
+
+target_include_directories(PE-Explorer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
 if (CMAKE_VERSION VERSION_GREATER 3.12)
   set_property(TARGET PE-Explorer PROPERTY CXX_STANDARD 20)

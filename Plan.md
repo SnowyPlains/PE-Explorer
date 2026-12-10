@@ -62,7 +62,7 @@ The program will print any findings or errors throughout each step.
 		- Time Date Stamp
 		- Characteristics
 8) Optional Header:
-	- Determine if the file is a PE32 or PE32+ and print it
+	- Print the File State (PE32 / PE32+)
 	- Based on the state of the file:
 		- print key data such as:
 			- Address of Entry Point
@@ -82,14 +82,14 @@ The program will print any findings or errors throughout each step.
 		- Pointer to Raw Data
 		- Characteristics
 10) Data Directory:
-		- Check if Optional Header's NumberofRvaAndSizes is big enough by checking if:
-			- NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_EXPORT. If it is, then the export directory exists
-			- NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_IMPORT. If it is, then the import directory exists
-		- Define a variable of type IMAGE_DATA_DIRECTORY to copy the Export Directory Entry
-		- Define a variable of type IMAGE_DATA_DIRECTORY to copy the Import Directory Entry
-		- Each variable will have 2 data that we need later:
-			- Virtual Address (RVA of the directory)
-			- Size (Size of the directory in bytes)
+	- Check if Optional Header's NumberofRvaAndSizes is big enough by checking if:
+		- NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_EXPORT. If it is, then the export directory exists
+		- NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_IMPORT. If it is, then the import directory exists
+	- Define a variable of type IMAGE_DATA_DIRECTORY to copy the Export Directory Entry
+	- Define a variable of type IMAGE_DATA_DIRECTORY to copy the Import Directory Entry
+	- Each variable will have 2 data that we need later:
+		- Virtual Address (RVA of the directory)
+		- Size (Size of the directory in bytes)
 11) Convert RVA to File Offset:
 	- we'll encounter a lot of RVAs while working with EAT and IAT.
 	- RVA is a Relative Virtual Address, to access the data, we need the real address. Since we're working with files instead of running processes, the real address is called "File Offset".
@@ -206,15 +206,19 @@ The program will print any findings or errors throughout each step.
 - Call GetFileState to determine the file state, validate the result
 - Call OptionalHeaderParser
 - Call SectionHeaderParser to get the Section Header's Ptr, validate the result
-- Call IsExportDirectoryPresent and validate the result
-- Call IsImportDirectoryPresent and validate the result
-- Create the exportDirectoryEntry field
-- Create the importDirectoryEntry field
+
+~~- Call IsExportDirectoryPresent and validate the result~~
+~~- Call IsImportDirectoryPresent and validate the result~~
+~~- Create the exportDirectoryEntry field~~
+~~- Create the importDirectoryEntry field~~
+
+- Call GetExportDirectory and validate the result
+- Call GetImportDirectory and validate the result
 - Call EatParser and validate the result
 - Call IatParser and validate the result
 - Exit
 
-### utilities.hpp:
+### utilities.cpp:
 - bool ValidateArguments(int argc, int neededArgAmount)
 	- check if we have the correct amount of arguments
 	- return true if the amount is correct and false otherwise
@@ -223,14 +227,13 @@ The program will print any findings or errors throughout each step.
 		- 0 if PE32
 		- 1 if PE32+
 		- -1 if other
-- bool IsExportDirectoryPresent(PIMAGE_NT_HEADERS32 ntHeaderPtr)
-	- Check if Optional Header's NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_EXPORT
-	- return true if yes, false otherwise
-- bool IsImportDirectoryPresent(PIMAGE_NT_HEADERS32 ntHeaderPtr)
-	- Check if Optional Header's NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_IMPORT
-	- return true if yes, false otherwise
-- bool RvaToFileOffset(DWORD Rva, LARGE_INTEGER fileSize, DWORD sizeOfHeaders, PIMAGE_SECTION_HEADER sectionHeaderPtr, WORD numberOfSections, DWORD fileOffset)
-	- See Implementation Plan Step 11
+
+(~~- bool IsExportDirectoryPresent(PIMAGE_NT_HEADERS32 ntHeaderPtr)~~)
+	(~~- Check if Optional Header's NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_EXPORT~~)
+	(~~- return true if yes, false otherwise~~)
+(~~- bool IsImportDirectoryPresent(PIMAGE_NT_HEADERS32 ntHeaderPtr)~~)
+	(~~- Check if Optional Header's NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_IMPORT~~)
+	(~~- return true if yes, false otherwise~~)
 
 ### pe_parser.cpp:
 - PIMAGE_DOS_HEADER DosHeaderParser(BYTE* basePointer, LARGE_INTIGER fileSize)
@@ -246,14 +249,31 @@ The program will print any findings or errors throughout each step.
 	- Returns the NT Header's Ptr on success, and NULL otherwise
 - void FileHeaderParser(PIMAGE_NT_HEADERS32 ntHeaderPtr)
 	- Print key data
-- template \<typename NtHeaderT\>
-	- void OptionalHeaderParser(NtHeaderT ntHeaderPtr)
-		- Validate if the type is correct using static_assert
-		- print key data/errors
+
+(~~- template \<typename NtHeaderT\>~~)
+	(~~- bool OptionalHeaderParser(NtHeaderT ntHeaderPtr, int fileState)~~)
+		(~~- Validate if the type is correct using static_assert~~)
+		(~~- print key data/errors~~)
+
+- void OptionalHeaderParser(PIMAGE_NT_HEADERS32 ntHeaderPtr)
+- void OptionalHeaderParser(PIMAGE_NT_HEADERS64 ntHeaderPtr)
+	- Print Key data
 - PIMAGE_SECTION_HEADER SectionHeaderParser(PIMAGE_NT_HEADER32 ntHeaderPtr)
 	- Create the Section Header's Ptr
 	- Loop through the sections and print key data
 	- return the Section Header's Ptr on success or NULL if there was any errors
+- PIMAGE_DATA_DIRECTORY GetDataDirectory(PIMAGE_NT_HEADERS32 ntHeaderPtr, int fileState, DWORD dataDirectoryIndex)
+	- Checks the file state
+		- if the state is PE32, it works with the given ntHeaderPtr
+		- if the state is PE32+, it converts the given ntHeaderPtr to a 64-bit version and continues
+	- Checks if Optional Header's NumberOfRvaAndSizes > dataDirectoryIndex
+		- if not, the function returns NULL
+		- if it is, continue
+	- creates the DataDirectory with the requested index
+	- Checks if VirtualSize and Size are 0 or not
+		- If any is 0, return NULL
+		- if they are non-zero, continue
+	- return the Data Directory
 - bool EatParser(IMAGE_DATA_DIRECTORY exportDirectory)
 	- See Implementation Plan Step 12
 - bool IatParser(IMAGE_DATA_DIRECTORY importDirectory)
@@ -264,3 +284,4 @@ The program will print any findings or errors throughout each step.
 - Function to convert the File Header's Characteristics
 - Function to convert the Optional Header's Subsystem
 - Function to convert the Section's Characteristics
+- bool RvaToFileOffset(DWORD Rva, LARGE_INTEGER fileSize, DWORD sizeOfHeaders, PIMAGE_SECTION_HEADER sectionHeaderPtr, WORD numberOfSections, DWORD fileOffset)
